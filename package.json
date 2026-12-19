@@ -1,0 +1,29 @@
+﻿{
+    "name":  "tech-debt-night-crew",
+    "version":  "0.1.0",
+    "private":  true,
+    "type":  "module",
+    "description":  "Autonomous overnight SonarQube issue fixer (Night Shift hackathon)",
+    "scripts":  {
+                    "start":  "tsx src/scripts/start.ts",
+                    "issues":  "tsx src/scripts/list-issues.ts",
+                    "report":  "tsx src/scripts/report.ts",
+                    "kill-test":  "tsx src/scripts/kill-test.ts",
+                    "typecheck":  "tsc -p tsconfig.json --noEmit",
+                    "test":  "tsx --test tests/*.test.ts",
+                    "build":  "tsc -p tsconfig.json",
+                    "dashboard":  "tsx src/dashboard/server.ts"
+                },
+    "dependencies":  {
+                         "@future-agi/omega-core":  "latest",
+                         "dotenv":  "^16.4.5"
+                     },
+    "devDependencies":  {
+                            "@types/node":  "^22.10.2",
+                            "tsx":  "^4.19.2",
+                            "typescript":  "^5.7.2"
+                        },
+    "engines":  {
+                    "node":  "\u003e=22.18.0"
+                }
+}

@@ -1,0 +1,21 @@
+﻿# dependencies
+node_modules/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# runtime state & logs
+state/*
+!state/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# build
+dist/
+
+# os/editor
+.DS_Store
+Thumbs.db
+*.log

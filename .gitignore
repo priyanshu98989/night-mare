@@ -11,6 +11,8 @@ state/*
 !state/.gitkeep
 logs/*
 !logs/.gitkeep
+reports/*
+!reports/.gitkeep
 
 # build
 dist/

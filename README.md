@@ -69,9 +69,16 @@ Observed log evidence:
 ## Config (.env)
 See `.env.example`. Key options: `MODEL`, `DRY_RUN`, `TARGET_REPO`, `TARGET_BRANCH`, `GITHUB_TOKEN`, `GITHUB_REPO`, `SONAR_TOKEN`, `SONAR_PROJECT_KEY`, `SONAR_ORG`, `SONAR_HOST`, `ALLOW_INSECURE_SONAR`, `TIRION_BIN/ACCESS/PERMISSION_MODE`, `MAX_ISSUES_PER_RUN`, `ANALYSIS_POLL_MS`, `ANALYSIS_TIMEOUT_MS`, `MAX_RETRIES`.
 
+## SonarCloud setup
+- Organization: `priyanshu98989`; project key: `priyanshu98989_night-shift-crew`.
+- `.github/workflows/sonarcloud.yml` scans `main` pushes and pull requests; analysis scope is in `sonar-project.properties`.
+- The workflow needs a GitHub Actions repository secret `SONAR_TOKEN`: `gh secret set SONAR_TOKEN --repo priyanshu98989/night-mare`. Paste the token at the hidden prompt; never put it in chat or commit it.
+- Local `.env` also needs `SONAR_TOKEN` for `npm run issues` and live orchestration; `.env` is gitignored.
+
 ## Clean-clone checklist
 - [ ] `npm install`
 - [ ] copy `.env.example` -> `.env` and fill values
+- [ ] `gh secret set SONAR_TOKEN --repo priyanshu98989/night-mare`
 - [ ] `npm run typecheck` and `npm test` pass
 - [ ] `npm run kill-test` passes (dry-run proof)
 - [ ] `tirion --version` works (for real run)

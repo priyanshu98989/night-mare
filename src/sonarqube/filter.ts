@@ -1,4 +1,5 @@
-﻿import type { SafeIssue, SonarIssue } from "./types.js";
+﻿import { safeRelativePath } from "../core/scope.js";
+import type { SafeIssue, SonarIssue } from "./types.js";
 
 const ALLOWED_TYPES = new Set(["CODE_SMELL", "BUG"]);
 const ALLOWED_SEVERITIES = new Set(["INFO", "MINOR"]);
@@ -12,17 +13,15 @@ export function extractFilePath(issue: SonarIssue): string | null {
   }
 
   const prefix = `${project}:`;
+  let candidate: string | null = null;
   if (component.startsWith(prefix)) {
-    const filePath = component.slice(prefix.length).trim();
-    return filePath.length > 0 ? filePath : null;
+    candidate = component.slice(prefix.length).trim();
+  } else if (component.includes("/") || component.includes("\\")) {
+    candidate = component;
   }
-
-  // Fallback: some components may already be a path
-  if (component.includes("/") || component.includes("\\")) {
-    return component;
-  }
-
-  return null;
+  if (!candidate) return null;
+  const safe = safeRelativePath(candidate);
+  return safe && safe.length > 0 ? safe : null;
 }
 
 export function isSafeIssue(issue: SonarIssue): issue is SafeIssue {

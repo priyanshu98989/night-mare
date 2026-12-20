@@ -8,6 +8,7 @@ export type IssueStep =
   | "diff_validated"
   | "committed"
   | "pushed"
+  | "pr_opened"
   | "waiting_analysis"
   | "gate_checked"
   | "merged"
@@ -38,6 +39,8 @@ export type IssueRecord = {
   tirionSessionId: string | null;
   tirionExit: number | null;
   commitSha: string | null;
+  prNumber: number | null;
+  prUrl: string | null;
   qualityGate: string | null;
   reason: string | null;
   startedAt: string;
@@ -85,6 +88,9 @@ export type LogEvent =
   | "DIFF_REJECTED"
   | "COMMIT_CREATED"
   | "PUSHED"
+  | "PR_OPENED"
+  | "PR_MERGED"
+  | "PR_CLOSED"
   | "ANALYSIS_POLL"
   | "GATE_RESULT"
   | "MERGED"

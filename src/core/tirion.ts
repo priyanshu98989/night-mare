@@ -1,6 +1,8 @@
 ﻿import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { resolveIssuePath, safeRelativePath } from "./scope.js";
+import { sanitizeText } from "./sanitize.js";
 import { runShell } from "./shell.js";
 import type { TirionResult } from "../types.js";
 
@@ -12,21 +14,23 @@ export type TirionRunOptions = {
   permissionMode: string;
   timeoutMs?: number;
   dryRun?: boolean;
+  allowedFile?: string;
 };
 
 export function buildFixPrompt(issue: { key: string; rule: string; filePath: string; line: number | null; message: string; severity: string; type: string }): string {
-  const location = issue.line ? `${issue.filePath}:${issue.line}` : issue.filePath;
+  const filePath = safeRelativePath(issue.filePath) ?? "";
+  const location = issue.line ? `${filePath}:${issue.line}` : filePath;
   return [
     `Fix this SonarQube issue with the smallest safe change.`,
-    `Issue key: ${issue.key}`,
-    `Rule: ${issue.rule}`,
-    `Type: ${issue.type}`,
-    `Severity: ${issue.severity}`,
+    `Issue key: ${sanitizeText(issue.key, 200)}`,
+    `Rule: ${sanitizeText(issue.rule, 200)}`,
+    `Type: ${sanitizeText(issue.type, 100)}`,
+    `Severity: ${sanitizeText(issue.severity, 100)}`,
     `Location: ${location}`,
-    `Message: ${issue.message}`,
+    `Message: ${sanitizeText(issue.message, 1000)}`,
     ``,
     `Constraints:`,
-    `- Change only ${issue.filePath} unless absolutely impossible.`,
+    `- Change only ${filePath}. Any change to another file will be rejected and reverted.`,
     `- Do not refactor unrelated code.`,
     `- Keep behavior the same except fixing this issue.`,
     `- Do not add secrets or unsafe code.`,
@@ -89,28 +93,36 @@ export async function runTirionFix(options: TirionRunOptions): Promise<TirionRes
     exitCode: proc.exitCode,
     exitClassification,
     sessionId,
-    finalText,
-    raw: raw ?? { stdout: proc.stdout.slice(-2000), stderr: proc.stderr.slice(-2000) }
+    finalText: sanitizeText(finalText, 4000),
+    raw: raw ?? { stdout: sanitizeText(proc.stdout.slice(-2000), 2000), stderr: sanitizeText(proc.stderr.slice(-2000), 2000) }
   };
 }
 
 async function runDryRunFix(options: TirionRunOptions): Promise<TirionResult> {
-  // Mocked Tirion: apply a tiny, safe, deterministic edit to the target line/file.
   const m = options.prompt.match(/Location: ([^\n]+)/);
   const location = m?.[1]?.trim() ?? "";
-  const [filePart, linePart] = location.split(":");
-  const filePath = path.resolve(options.repoDir, filePart);
+  const [locationFile, linePart] = location.split(":");
+  const requested = safeRelativePath(locationFile ?? "") ?? "";
+  const allowed = safeRelativePath(options.allowedFile ?? "") ?? "";
+  const target = requested || allowed;
+  const filePath = target ? resolveIssuePath(options.repoDir, target) : null;
   const lineNum = Number(linePart);
 
+  if (!filePath) {
+    return { ok: false, exitCode: 1, exitClassification: "failure", sessionId: "dry-run", finalText: "DRY_RUN: unsafe file path rejected" };
+  }
+  if (allowed && requested && requested !== allowed) {
+    return { ok: false, exitCode: 1, exitClassification: "failure", sessionId: "dry-run", finalText: "DRY_RUN: file outside issue scope rejected" };
+  }
   if (!fs.existsSync(filePath)) {
-    return { ok: false, exitCode: 1, exitClassification: "failure", sessionId: "dry-run", finalText: `DRY_RUN: file not found ${filePart}` };
+    return { ok: false, exitCode: 1, exitClassification: "failure", sessionId: "dry-run", finalText: `DRY_RUN: file not found ${sanitizeText(target, 200)}` };
   }
 
   const original = fs.readFileSync(filePath, "utf8");
   const lines = original.split(/\r?\n/);
   const idx = Number.isFinite(lineNum) && lineNum > 0 ? lineNum - 1 : lines.findIndex((l) => l.length > 0);
   if (idx < 0 || idx >= lines.length) {
-    return { ok: false, exitCode: 1, exitClassification: "failure", sessionId: "dry-run", finalText: `DRY_RUN: line not found ${location}` };
+    return { ok: false, exitCode: 1, exitClassification: "failure", sessionId: "dry-run",     finalText: `DRY_RUN: line not found ${sanitizeText(location, 200)}` };
   }
 
   const line = lines[idx];
@@ -140,6 +152,6 @@ async function runDryRunFix(options: TirionRunOptions): Promise<TirionResult> {
     exitCode: 0,
     exitClassification: "success",
     sessionId: "dry-run",
-    finalText: `DRY_RUN: applied mock fix at ${location}`
+    finalText: `DRY_RUN: applied mock fix at ${sanitizeText(location, 200)}`
   };
 }

@@ -90,6 +90,8 @@ export function issueToRecord(issue: SafeIssue): IssueRecord {
     tirionSessionId: null,
     tirionExit: null,
     commitSha: null,
+    prNumber: null,
+    prUrl: null,
     qualityGate: null,
     reason: null,
     startedAt: ts,
@@ -145,7 +147,7 @@ export function isTerminalStatus(status: IssueStatus): boolean {
   return status === "merged" || status === "skipped" || status === "reverted";
 }
 
-export function getResumeAction(record: IssueRecord): "tirion" | "commit" | "push" | "gate" | "merge" | "done" {
+export function getResumeAction(record: IssueRecord): "tirion" | "commit" | "push" | "pr" | "gate" | "reject" | "merge" | "done" {
   switch (record.step) {
     case "picked":
     case "branch_created":
@@ -158,9 +160,12 @@ export function getResumeAction(record: IssueRecord): "tirion" | "commit" | "pus
     case "committed":
       return "push";
     case "pushed":
+      return "pr";
+    case "pr_opened":
     case "waiting_analysis":
+      return "gate";
     case "gate_checked":
-      return record.qualityGate === "OK" ? "merge" : "gate";
+      return record.qualityGate === "OK" ? "merge" : "reject";
     case "merged":
     case "reverted":
     case "skipped":

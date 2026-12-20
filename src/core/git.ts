@@ -1,4 +1,5 @@
 ﻿import path from "node:path";
+import { safeRelativePath } from "./scope.js";
 import { runShell, type ShellResult } from "./shell.js";
 
 export type GitContext = {
@@ -7,6 +8,13 @@ export type GitContext = {
 
 export async function git(args: string[], repoDir: string, allowNonZero = false): Promise<ShellResult> {
   return runShell("git", args, { cwd: repoDir, allowNonZero, timeoutMs: 120000 });
+}
+
+function safeRef(value: string, label = "branch"): string {
+  if (!/^(?!-)[A-Za-z0-9._/-]+$/.test(value) || value.includes("..") || value.includes("@{") || value.endsWith("/") || value.endsWith(".lock")) {
+    throw new Error(`Invalid ${label} reference`);
+  }
+  return value;
 }
 
 export async function ensureRepo(repoDir: string): Promise<void> {
@@ -32,40 +40,52 @@ export async function isDirty(repoDir: string): Promise<boolean> {
 }
 
 export async function checkoutBranch(repoDir: string, branch: string, createFrom?: string): Promise<void> {
+  const target = safeRef(branch);
   if (createFrom) {
-    await git(["checkout", "-B", branch, createFrom], repoDir);
+    await git(["checkout", "-B", target, safeRef(createFrom, "base")], repoDir);
   } else {
-    await git(["checkout", branch], repoDir);
+    await git(["checkout", target], repoDir);
   }
 }
 
 export async function checkoutExistingOrCreate(repoDir: string, branch: string, base: string): Promise<void> {
-  const local = await git(["rev-parse", "--verify", branch], repoDir, true);
+  const target = safeRef(branch);
+  const baseRefName = safeRef(base, "base");
+  const local = await git(["rev-parse", "--verify", target], repoDir, true);
   if (local.exitCode === 0) {
-    await git(["checkout", branch], repoDir);
+    await git(["checkout", target], repoDir);
     return;
   }
-  await git(["checkout", "-B", branch, `origin/${base}`], repoDir, true).then(async (r) => {
+  await git(["checkout", "-B", target, `origin/${baseRefName}`], repoDir, true).then(async (r) => {
     if (r.exitCode !== 0) {
-      await git(["checkout", "-B", branch, base], repoDir);
+      await git(["checkout", "-B", target, baseRefName], repoDir);
     }
   });
 }
 
 export async function pullFfOnly(repoDir: string, branch: string): Promise<void> {
-  await git(["checkout", branch], repoDir);
-  const r = await git(["pull", "--ff-only", "origin", branch], repoDir, true);
+  const target = safeRef(branch);
+  await git(["checkout", target], repoDir);
+  const r = await git(["pull", "--ff-only", "origin", target], repoDir, true);
   if (r.exitCode !== 0) {
     // best effort; local branch may be ahead or remote missing
   }
 }
 
+export async function pullFastForward(repoDir: string): Promise<void> {
+  const branch = await getCurrentBranch(repoDir);
+  await pullFfOnly(repoDir, branch);
+}
+
+
 export async function createBranchFrom(repoDir: string, branch: string, base: string): Promise<void> {
-  await git(["fetch", "origin", base], repoDir, true);
-  const baseRef = (await git(["rev-parse", "--verify", `origin/${base}`], repoDir, true)).exitCode === 0
-    ? `origin/${base}`
-    : base;
-  await git(["checkout", "-B", branch, baseRef], repoDir);
+  const target = safeRef(branch);
+  const baseRefName = safeRef(base, "base");
+  await git(["fetch", "origin", baseRefName], repoDir, true);
+  const baseRef = (await git(["rev-parse", "--verify", `origin/${baseRefName}`], repoDir, true)).exitCode === 0
+    ? `origin/${baseRefName}`
+    : baseRefName;
+  await git(["checkout", "-B", target, baseRef], repoDir);
 }
 
 export async function listChangedFiles(repoDir: string): Promise<string[]> {
@@ -82,7 +102,11 @@ export async function listChangedFiles(repoDir: string): Promise<string[]> {
 
 export async function stageFiles(repoDir: string, files: string[]): Promise<void> {
   if (files.length === 0) return;
-  await git(["add", "--", ...files], repoDir);
+  const safeFiles = files.map((file) => safeRelativePath(file));
+  if (safeFiles.some((file) => file === null)) {
+    throw new Error("Refusing to stage a path outside the repository");
+  }
+  await git(["add", "--", ...(safeFiles as string[])], repoDir);
 }
 
 export async function commitAll(repoDir: string, message: string): Promise<string> {
@@ -91,48 +115,53 @@ export async function commitAll(repoDir: string, message: string): Promise<strin
 }
 
 export async function pushBranch(repoDir: string, branch: string): Promise<void> {
-  await git(["push", "-u", "origin", branch], repoDir);
+  await git(["push", "-u", "origin", safeRef(branch)], repoDir);
 }
 
 export async function checkoutBase(repoDir: string, base: string): Promise<void> {
-  await git(["checkout", base], repoDir);
+  await git(["checkout", safeRef(base, "base")], repoDir);
 }
 
 export async function hardResetToRemoteBase(repoDir: string, base: string): Promise<void> {
-  await git(["fetch", "origin", base], repoDir, true);
-  await git(["checkout", base], repoDir, true);
-  const remote = await git(["rev-parse", "--verify", `origin/${base}`], repoDir, true);
+  const baseRefName = safeRef(base, "base");
+  await git(["fetch", "origin", baseRefName], repoDir, true);
+  await git(["checkout", baseRefName], repoDir, true);
+  const remote = await git(["rev-parse", "--verify", `origin/${baseRefName}`], repoDir, true);
   if (remote.exitCode === 0) {
-    await git(["reset", "--hard", `origin/${base}`], repoDir, true);
+    await git(["reset", "--hard", `origin/${baseRefName}`], repoDir, true);
   }
   await git(["clean", "-fd"], repoDir, true);
 }
 
 export async function deleteLocalBranch(repoDir: string, branch: string): Promise<void> {
-  await git(["branch", "-D", branch], repoDir, true);
+  await git(["branch", "-D", safeRef(branch)], repoDir, true);
 }
 
 export async function deleteRemoteBranch(repoDir: string, branch: string): Promise<void> {
-  await git(["push", "origin", "--delete", branch], repoDir, true);
+  await git(["push", "origin", "--delete", safeRef(branch)], repoDir, true);
 }
 
 export async function mergeBranchFfOnly(repoDir: string, base: string, branch: string): Promise<void> {
-  await checkoutBase(repoDir, base);
-  const pull = await git(["pull", "--ff-only", "origin", base], repoDir, true);
+  const baseRefName = safeRef(base, "base");
+  const target = safeRef(branch);
+  await checkoutBase(repoDir, baseRefName);
+  const pull = await git(["pull", "--ff-only", "origin", baseRefName], repoDir, true);
   if (pull.exitCode !== 0) {
     // continue; may be local-only repo
   }
-  await git(["merge", "--ff-only", branch], repoDir);
+  await git(["merge", "--ff-only", target], repoDir);
 }
 
 export async function pushBase(repoDir: string, base: string): Promise<void> {
-  await git(["push", "origin", base], repoDir);
+  await git(["push", "origin", safeRef(base, "base")], repoDir);
 }
 
 export async function isMerged(repoDir: string, base: string, branch: string): Promise<boolean> {
-  const res = await git(["branch", "--merged", base], repoDir, true);
+  const baseRefName = safeRef(base, "base");
+  const target = safeRef(branch);
+  const res = await git(["branch", "--merged", baseRefName], repoDir, true);
   if (res.exitCode !== 0) return false;
-  return res.stdout.split(/\r?\n/).some((line) => line.replace("*", "").trim() === branch);
+  return res.stdout.split(/\r?\n/).some((line) => line.replace("*", "").trim() === target);
 }
 
 export function repoDisplayName(repoDir: string): string {

@@ -1,5 +1,7 @@
 ﻿import type { IssueRecord } from "../types.js";
-import { hasModelKey } from "../config.js";
+import type { OmegaApp } from "../core/omega.js";
+import { runAgentText } from "../core/omega.js";
+import { sanitizeText } from "../core/sanitize.js";
 
 export type ReviewInput = {
   record: IssueRecord;
@@ -8,30 +10,20 @@ export type ReviewInput = {
   diffFiles: string[];
 };
 
-export async function reviewWithOmega(input: ReviewInput, model: string): Promise<string> {
-  if (!hasModelKey(model)) {
+export async function reviewWithOmega(input: ReviewInput, app: OmegaApp | null): Promise<string> {
+  if (!app) {
     return deterministicReview(input);
   }
 
   try {
-    // Real Omega call. Kept small and optional so the run works without a key.
-    const omega = await import("@future-agi/omega-core");
-    const agent = omega.agent({
-      id: "reviewer",
-      name: "Reviewer",
-      instructions:
-        "You summarize code-fix outcomes for a morning report. Be factual, short, and clear. No secrets. Mention risk if any.",
-      model
-    });
     const prompt = [
       `Issue: ${input.record.issueKey} ${input.record.rule} ${input.record.filePath}:${input.record.line ?? "?"}`,
-      `Message: ${input.record.message}`,
-      `Diff files: ${input.diffFiles.join(", ") || "(none)"}`,
-      `Quality gate: ${input.gateStatus} - ${input.gateDetail}`,
+      `Message: ${sanitizeText(input.record.message, 1000)}`,
+      `Diff files: ${sanitizeText(input.diffFiles.join(", "), 500) || "(none)"}`,
+      `Quality gate: ${sanitizeText(input.gateStatus, 100)} - ${sanitizeText(input.gateDetail, 500)}`,
       `Write 1-2 sentence review for the morning report.`
     ].join("\n");
-    const result = await omega.runAgent(agent, prompt);
-    const text = (result as { content?: string }).content?.trim();
+    const text = await runAgentText(app, "reviewer", prompt);
     return text || deterministicReview(input);
   } catch {
     return deterministicReview(input);

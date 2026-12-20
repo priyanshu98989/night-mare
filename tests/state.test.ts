@@ -44,3 +44,23 @@ test("resume action avoids rework after commit", () => {
   assert.ok(loaded);
   assert.equal(getResumeAction(loaded.issues["A1"]), "push");
 });
+
+test("resume action reuses PR after push", () => {
+  const state = createInitialState({ runId: "r3", targetRepo: "repo", targetBranch: "main", dryRun: false });
+  upsertIssue(state, issue);
+  transitionIssue(state, "A1", "pushed");
+  assert.equal(getResumeAction(state.issues["A1"]), "pr");
+  state.issues["A1"].prNumber = 42;
+  transitionIssue(state, "A1", "pr_opened");
+  assert.equal(getResumeAction(state.issues["A1"]), "gate");
+});
+
+test("resume action rejects failed gate without re-polling", () => {
+  const state = createInitialState({ runId: "r4", targetRepo: "repo", targetBranch: "main", dryRun: false });
+  upsertIssue(state, issue);
+  transitionIssue(state, "A1", "gate_checked");
+  state.issues["A1"].qualityGate = "ERROR";
+  assert.equal(getResumeAction(state.issues["A1"]), "reject");
+  state.issues["A1"].qualityGate = "OK";
+  assert.equal(getResumeAction(state.issues["A1"]), "merge");
+});

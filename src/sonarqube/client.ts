@@ -1,4 +1,5 @@
-﻿import type {
+﻿import { sanitizeText } from "../core/sanitize.js";
+import type {
   SonarIssue,
   SonarIssuesResponse,
   SonarQualityGateStatus
@@ -47,17 +48,18 @@ export class SonarQubeClient {
 
     const bodyText = await response.text();
     if (!response.ok) {
-      const detail = bodyText.slice(0, 500);
+      const detail = sanitizeText(bodyText, 500);
       throw new Error(`SonarQube API ${response.status} ${response.statusText} for ${path}: ${detail}`);
     }
 
     return JSON.parse(bodyText) as T;
   }
 
-  async fetchQualityGateStatus(): Promise<SonarQualityGateStatus> {
+  async fetchQualityGateStatus(pullRequest?: string): Promise<SonarQualityGateStatus> {
     return this.get<SonarQualityGateStatus>("/api/qualitygates/project_status", {
       projectKey: this.projectKey,
-      organization: this.organization
+      organization: this.organization,
+      ...(pullRequest ? { pullRequest } : {})
     });
   }
 

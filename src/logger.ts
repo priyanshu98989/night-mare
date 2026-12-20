@@ -1,5 +1,6 @@
 ﻿import fs from "node:fs";
 import path from "node:path";
+import { sanitizeData, sanitizeText } from "./core/sanitize.js";
 import type { LogEntry, LogEvent, LogLevel } from "./types.js";
 
 export class Logger {
@@ -17,14 +18,17 @@ export class Logger {
   }
 
   log(level: LogLevel, event: LogEvent, msg: string, data?: Record<string, unknown>, issueKey?: string | null): void {
+    const safeMsg = sanitizeText(msg, 2000);
+    const safeIssueKey = issueKey ? sanitizeText(issueKey, 200) : null;
+    const safeEntryData = data ? sanitizeData(data) : undefined;
     const entry: LogEntry = {
       ts: new Date().toISOString(),
       level,
       runId: this.runId,
-      issueKey: issueKey ?? null,
+      issueKey: safeIssueKey,
       event,
-      msg,
-      ...(data ? { data } : {})
+      msg: safeMsg,
+      ...(safeEntryData ? { data: safeEntryData } : {})
     };
     const line = JSON.stringify(entry);
     fs.appendFileSync(this.logFile, line + "\n", "utf8");
@@ -52,8 +56,8 @@ export class Logger {
 
 function safeData(data: Record<string, unknown>): string {
   try {
-    const s = JSON.stringify(data);
-    return s.length > 500 ? s.slice(0, 500) + "..." : s;
+    const s = JSON.stringify(sanitizeData(data));
+    return s.length > 500 ? `${s.slice(0, 500)}...` : s;
   } catch {
     return "[unserializable]";
   }

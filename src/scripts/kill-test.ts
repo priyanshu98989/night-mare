@@ -46,7 +46,9 @@ async function main() {
   fs.mkdirSync(reportDir, { recursive: true });
 
   const env = {
-    ...process.env,
+    PATH: process.env.PATH ?? "",
+    HOME: process.env.HOME ?? "",
+    SYSTEMROOT: process.env.SYSTEMROOT ?? "",
     DRY_RUN: "true",
     TARGET_REPO: repoDir,
     TARGET_BRANCH: "main",
@@ -95,6 +97,16 @@ async function main() {
   });
   const code = await waitForExit(child2);
   console.log(`[kill-test] Restart exit code: ${code}`);
+
+  const finalState = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  const currentLog = path.join(logDir, `run-${finalState.runId}.jsonl`);
+  const tirionStarts = fs.existsSync(currentLog)
+    ? fs.readFileSync(currentLog, "utf8").split(/\r?\n/).filter((line) => line.includes('"event":"TIRION_START"')).length
+    : 0;
+  console.log(`[kill-test] Tirion starts: ${tirionStarts}, recorded calls: ${finalState.stats.tirionCalls}`);
+  if (tirionStarts !== finalState.stats.tirionCalls || finalState.stats.tirionCalls > 2) {
+    throw new Error("kill-test failed: restart duplicated a Tirion call");
+  }
 
   // Show resulting log tail
   const logFiles = fs.existsSync(logDir) ? fs.readdirSync(logDir).filter((f) => f.endsWith(".jsonl")) : [];

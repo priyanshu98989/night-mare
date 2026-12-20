@@ -6,6 +6,7 @@
     "description":  "Autonomous overnight SonarQube issue fixer (Night Shift hackathon)",
     "scripts":  {
                     "start":  "tsx src/scripts/start.ts",
+                    "smoke":  "tsx src/scripts/smoke.ts",
                     "issues":  "tsx src/scripts/list-issues.ts",
                     "report":  "tsx src/scripts/report.ts",
                     "kill-test":  "tsx src/scripts/kill-test.ts",

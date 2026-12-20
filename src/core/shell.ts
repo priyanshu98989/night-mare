@@ -1,5 +1,6 @@
 ﻿import { spawn } from "node:child_process";
 import process from "node:process";
+import { sanitizeText } from "./sanitize.js";
 
 export type ShellResult = {
   cmd: string;
@@ -55,7 +56,7 @@ export async function runShell(cmd: string, args: string[], options: ShellOption
       const result: ShellResult = { cmd, args, cwd, exitCode, stdout, stderr, timedOut };
       if (exitCode !== 0 && !options.allowNonZero) {
         const err = new Error(
-          `Command failed (${exitCode}): ${cmd} ${args.join(" ")}\n${tail(stderr || stdout)}`
+          `Command failed (${exitCode}): ${formatCommand(cmd, args)}\n${sanitizeText(tail(stderr || stdout), 800)}`
         );
         (err as Error & { result?: ShellResult }).result = result;
         reject(err);

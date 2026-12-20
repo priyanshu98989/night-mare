@@ -5,6 +5,7 @@ import process from "node:process";
 import { loadConfig } from "../config.js";
 import { loadState } from "../core/state.js";
 import { readLogFile } from "../logger.js";
+import { sanitizeText } from "../core/sanitize.js";
 import { renderDashboardHtml } from "./ui.js";
 
 export function startDashboard(): void {
@@ -40,7 +41,7 @@ export function startDashboard(): void {
     res.end(renderDashboardHtml());
   });
 
-  server.listen(port, () => {
+  server.listen(port, "127.0.0.1", () => {
     console.log(`Dashboard: http://localhost:${port}`);
     console.log(`Reading state from ${config.stateDir} and logs from ${config.logDir}`);
   });
@@ -50,12 +51,13 @@ function readStateSafe(stateDir: string) {
   try {
     return loadState(stateDir);
   } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) };
+    return { error: sanitizeText(err instanceof Error ? err.message : String(err), 500) };
   }
 }
 
 function resolveLogPath(logDir: string, runId: string | null): string | null {
   if (runId) {
+    if (!/^[A-Za-z0-9_-]+$/.test(runId)) return null;
     const p = path.join(logDir, `run-${runId}.jsonl`);
     return fs.existsSync(p) ? p : null;
   }

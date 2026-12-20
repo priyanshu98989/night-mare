@@ -2,6 +2,7 @@
 import path from "node:path";
 import type { RunState, LogEntry } from "../types.js";
 import { readLogFile } from "../logger.js";
+import { sanitizeText } from "../core/sanitize.js";
 
 export type ReportPaths = { md: string; html: string };
 
@@ -18,6 +19,10 @@ export function generateMorningReport(state: RunState, logFile: string, reportDi
   return { md: mdPath, html: htmlPath };
 }
 
+function md(value: unknown, max = 500): string {
+  return sanitizeText(String(value ?? ""), max).replace(/([\\`*_{}\[\]()#+\-.!|>])/g, "\\$1");
+}
+
 function buildMarkdown(state: RunState, entries: LogEntry[]): string {
   const issues = Object.values(state.issues);
   const fixed = issues.filter((i) => i.status === "merged");
@@ -32,13 +37,13 @@ function buildMarkdown(state: RunState, entries: LogEntry[]): string {
   lines.push(`> The Night Crew clocked in, wrestled some tech debt, and left the place tidier than it found it.`);
   lines.push("");
   lines.push(`## Run summary`);
-  lines.push(`- Run ID: \`${state.runId}\``);
-  lines.push(`- Status: **${state.status}**`);
-  lines.push(`- Started: ${state.startedAt}`);
-  lines.push(`- Ended: ${state.updatedAt}`);
-  lines.push(`- Duration: ${duration}`);
-  lines.push(`- Target repo: \`${state.targetRepo}\``);
-  lines.push(`- Target branch: \`${state.targetBranch}\``);
+  lines.push(`- Run ID: \`${md(state.runId)}\``);
+  lines.push(`- Status: **${md(state.status)}**`);
+  lines.push(`- Started: ${md(state.startedAt)}`);
+  lines.push(`- Ended: ${md(state.updatedAt)}`);
+  lines.push(`- Duration: ${md(duration)}`);
+  lines.push(`- Target repo: \`${md(state.targetRepo)}\``);
+  lines.push(`- Target branch: \`${md(state.targetBranch)}\``);
   lines.push(`- Dry run: ${state.dryRun ? "yes (mocked SonarQube/Tirion)" : "no"}`);
   lines.push("");
   lines.push(`## Scoreboard`);
@@ -56,7 +61,7 @@ function buildMarkdown(state: RunState, entries: LogEntry[]): string {
     lines.push(`- None this run. (Even heroes need a quiet night.)`);
   } else {
     for (const i of fixed) {
-      lines.push(`- \`${i.issueKey}\` ${i.rule} at \`${i.filePath}:${i.line ?? "?"}\` - merged${i.commitSha ? ` (${i.commitSha.slice(0, 8)})` : ""}`);
+      lines.push(`- \`${md(i.issueKey)}\` ${md(i.rule)} at \`${md(`${i.filePath}:${i.line ?? "?"}`)}\` - merged${i.commitSha ? ` (${md(i.commitSha.slice(0, 8))})` : ""}`);
     }
   }
   lines.push("");
@@ -67,7 +72,7 @@ function buildMarkdown(state: RunState, entries: LogEntry[]): string {
     lines.push(`- None. Clean sweep.`);
   } else {
     for (const i of nonFixed) {
-      lines.push(`- \`${i.issueKey}\` ${i.rule} at \`${i.filePath}:${i.line ?? "?"}\` - **${i.status}**: ${i.reason ?? "no reason recorded"}`);
+      lines.push(`- \`${md(i.issueKey)}\` ${md(i.rule)} at \`${md(`${i.filePath}:${i.line ?? "?"}`)}\` - **${md(i.status)}**: ${md(i.reason ?? "no reason recorded")}`);
     }
   }
   lines.push("");
@@ -78,15 +83,15 @@ function buildMarkdown(state: RunState, entries: LogEntry[]): string {
     lines.push(`- No quality gate checks recorded.`);
   } else {
     for (const e of gateEntries) {
-      lines.push(`- ${e.ts} \`${e.issueKey ?? "-"}\`: ${e.msg} (${String(e.data?.status ?? "?")})`);
+      lines.push(`- ${md(e.ts)} \`${md(e.issueKey ?? "-")}\`: ${md(e.msg)} (${md(String(e.data?.status ?? "?"))})`);
     }
   }
   lines.push("");
 
   lines.push(`## One failure and how it recovered`);
   if (failure) {
-    lines.push(`- Failure: ${failure.failure}`);
-    lines.push(`- Recovery: ${failure.recovery}`);
+    lines.push(`- Failure: ${md(failure.failure)}`);
+    lines.push(`- Recovery: ${md(failure.recovery)}`);
   } else {
     lines.push(`- No notable failures. The night was suspiciously peaceful.`);
   }

@@ -1,5 +1,6 @@
 ﻿import "dotenv/config";
 import path from "node:path";
+import { redactSecrets } from "./core/sanitize.js";
 
 export type AppConfig = {
   sonarHost: string;
@@ -9,6 +10,7 @@ export type AppConfig = {
   targetRepo: string;
   targetBranch: string;
   githubToken: string;
+  githubRepo: string;
   model: string;
   tirionBin: string;
   tirionAccess: string;
@@ -43,7 +45,7 @@ function numberEnv(name: string, fallback: number): number {
   }
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) {
-    throw new Error(`Invalid numeric env var ${name}="${raw}"`);
+    throw new Error(`Invalid numeric env var ${name}="${redactSecrets(raw)}"`);
   }
   return n;
 }
@@ -59,15 +61,25 @@ function boolEnv(name: string, fallback: boolean): boolean {
   if (["0", "false", "no", "n"].includes(raw)) {
     return false;
   }
-  throw new Error(`Invalid boolean env var ${name}="${raw}"`);
+  throw new Error(`Invalid boolean env var ${name}="${redactSecrets(raw)}"`);
 }
 
 export function loadConfig(requireSonar = true): AppConfig {
   const sonarHost = (optional("SONAR_HOST") || "https://sonarcloud.io").replace(/\/+$/, "");
+  let parsedHost: URL;
+  try {
+    parsedHost = new URL(sonarHost);
+  } catch {
+    throw new Error("Invalid SONAR_HOST. Expected an absolute https:// URL.");
+  }
+  const allowInsecure = optional("ALLOW_INSECURE_SONAR").toLowerCase() === "true";
+  if (parsedHost.protocol !== "https:" && !(parsedHost.protocol === "http:" && allowInsecure)) {
+    throw new Error("SONAR_HOST must use https:// unless ALLOW_INSECURE_SONAR=true");
+  }
   const sonarToken = requireSonar ? required("SONAR_TOKEN") : optional("SONAR_TOKEN");
   const sonarProjectKey = requireSonar ? required("SONAR_PROJECT_KEY") : optional("SONAR_PROJECT_KEY");
   const sonarOrg = requireSonar ? required("SONAR_ORG") : optional("SONAR_ORG");
-  const model = optional("MODEL") || "openai:gpt-4o-mini";
+  const model = optional("MODEL") || "google:gemini-2.0-flash";
 
   return {
     sonarHost,
@@ -77,6 +89,7 @@ export function loadConfig(requireSonar = true): AppConfig {
     targetRepo: optional("TARGET_REPO"),
     targetBranch: optional("TARGET_BRANCH") || "main",
     githubToken: optional("GITHUB_TOKEN"),
+    githubRepo: optional("GITHUB_REPO"),
     model,
     tirionBin: optional("TIRION_BIN") || "tirion",
     tirionAccess: optional("TIRION_ACCESS") || "auto",
